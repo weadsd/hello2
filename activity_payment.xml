@@ -1,0 +1,77 @@
+package com.example.foodorder.ui.adapter
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.example.foodorder.data.model.Order
+import com.example.foodorder.databinding.ItemOrderBinding
+
+/**
+ * 订单列表适配器
+ */
+class OrderAdapter : ListAdapter<Order, OrderAdapter.ViewHolder>(OrderDiffCallback()) {
+
+    private var onPayClickListener: ((Order) -> Unit)? = null
+    private var onItemClickListener: ((Order) -> Unit)? = null
+
+    fun setOnPayClickListener(listener: (Order) -> Unit) {
+        onPayClickListener = listener
+    }
+
+    fun setOnItemClickListener(listener: (Order) -> Unit) {
+        onItemClickListener = listener
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+        val binding = ItemOrderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return ViewHolder(binding)
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    inner class ViewHolder(private val binding: ItemOrderBinding) :
+        RecyclerView.ViewHolder(binding.root), View.OnClickListener {
+
+        private lateinit var order: Order
+
+        init {
+            binding.root.setOnClickListener(this)
+            binding.btnAction.setOnClickListener {
+                if (::order.isInitialized) onPayClickListener?.invoke(order)
+            }
+        }
+
+        fun bind(item: Order) {
+            order = item
+            binding.tvStoreName.text = item.storeName
+            binding.tvOrderStatus.text = item.getStatusText()
+            binding.tvOrderTime.text = item.createTime
+            binding.tvOrderTotal.text = item.getDisplayAmount()
+
+            val itemNames = item.items.joinToString("、") {
+                "${it.foodItem.name} x${it.quantity}"
+            }
+            binding.tvOrderItems.text = itemNames
+
+            val actionVisible = item.status == Order.STATUS_PENDING
+            binding.btnAction.visibility = if (actionVisible) View.VISIBLE else View.GONE
+        }
+
+        override fun onClick(v: View?) {
+            if (::order.isInitialized) onItemClickListener?.invoke(order)
+        }
+    }
+
+    class OrderDiffCallback : DiffUtil.ItemCallback<Order>() {
+        override fun areItemsTheSame(oldItem: Order, newItem: Order): Boolean =
+            oldItem.id == newItem.id
+
+        override fun areContentsTheSame(oldItem: Order, newItem: Order): Boolean =
+            oldItem == newItem
+    }
+}

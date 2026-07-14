@@ -1,0 +1,104 @@
+package com.example.foodorder.ui.activity
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.foodorder.R
+import com.example.foodorder.data.manager.OrderManager
+import com.example.foodorder.databinding.ActivityMainBinding
+import com.example.foodorder.databinding.LayoutEmptyBinding
+import com.example.foodorder.ui.adapter.OrderAdapter
+
+/**
+ * 订单列表界面，展示历史订单
+ */
+class OrderListActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var emptyBinding: LayoutEmptyBinding
+    private val orderAdapter = OrderAdapter()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        emptyBinding = binding.layoutEmpty
+        setContentView(binding.root)
+
+        initToolbar()
+        initRecyclerView()
+        initBottomNavigation()
+        loadOrders()
+    }
+
+    private fun initToolbar() {
+        binding.bottomNavigation.selectedItemId = R.id.nav_order
+        binding.etSearch.visibility = android.view.View.GONE
+        binding.tvTitle.text = "我的订单"
+    }
+
+    private fun initRecyclerView() {
+        binding.rvStores.layoutManager = LinearLayoutManager(this)
+        binding.rvStores.adapter = orderAdapter
+        orderAdapter.setOnPayClickListener { order ->
+            startActivity(
+                Intent(this, PaymentActivity::class.java)
+                    .putExtra(PaymentActivity.EXTRA_ORDER_ID, order.id)
+            )
+        }
+        orderAdapter.setOnItemClickListener { order ->
+            if (order.status == com.example.foodorder.data.model.Order.STATUS_PENDING) {
+                startActivity(
+                    Intent(this, PaymentActivity::class.java)
+                        .putExtra(PaymentActivity.EXTRA_ORDER_ID, order.id)
+                )
+            }
+        }
+    }
+
+    private fun initBottomNavigation() {
+        binding.bottomNavigation.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_home -> {
+                    startActivity(Intent(this, MainActivity::class.java))
+                    finish()
+                    true
+                }
+                R.id.nav_cart -> {
+                    val cart = com.example.foodorder.data.manager.CartManager.getCart()
+                    if (cart.isEmpty()) {
+                        android.widget.Toast.makeText(this, "购物车是空的", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        startActivity(
+                            Intent(this, StoreDetailActivity::class.java)
+                                .putExtra(StoreDetailActivity.EXTRA_STORE_ID, cart.storeId)
+                                .putExtra(StoreDetailActivity.EXTRA_SHOW_CART, true)
+                        )
+                    }
+                    true
+                }
+                R.id.nav_order -> true
+                else -> false
+            }
+        }
+    }
+
+    private fun loadOrders() {
+        val orders = OrderManager.getInstance(this).getAllOrders()
+        orderAdapter.submitList(orders)
+        if (orders.isEmpty()) {
+            binding.rvStores.visibility = View.GONE
+            binding.layoutEmpty.root.visibility = View.VISIBLE
+            emptyBinding.tvEmptyTip.text = getString(R.string.label_empty_order)
+        } else {
+            binding.rvStores.visibility = View.VISIBLE
+            binding.layoutEmpty.root.visibility = View.GONE
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadOrders()
+    }
+}

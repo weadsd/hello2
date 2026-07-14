@@ -1,0 +1,136 @@
+package com.example.foodorder.ui.adapter
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
+import com.example.foodorder.R
+import com.example.foodorder.data.manager.CartManager
+import com.example.foodorder.data.model.FoodItem
+import com.example.foodorder.databinding.ItemCategoryHeaderBinding
+import com.example.foodorder.databinding.ItemFoodMenuBinding
+
+/**
+ * 菜品菜单适配器，支持按分类展示标题与菜品
+ */
+class MenuAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    companion object {
+        private const val TYPE_CATEGORY = 0
+        private const val TYPE_FOOD = 1
+    }
+
+    private val items = mutableListOf<MenuListItem>()
+    private var onFoodClickListener: ((FoodItem) -> Unit)? = null
+    private var onCartChangeListener: (() -> Unit)? = null
+
+    fun setOnFoodClickListener(listener: (FoodItem) -> Unit) {
+        onFoodClickListener = listener
+    }
+
+    fun setOnCartChangeListener(listener: () -> Unit) {
+        onCartChangeListener = listener
+    }
+
+    /**
+     * 传入按分类分组后的菜品数据
+     */
+    fun submitGroupedMenu(grouped: List<Pair<String, List<FoodItem>>>) {
+        items.clear()
+        grouped.forEach { (category, foods) ->
+            items.add(MenuListItem.CategoryItem(category))
+            foods.forEach { items.add(MenuListItem.FoodItemWrapper(it)) }
+        }
+        notifyDataSetChanged()
+    }
+
+    override fun getItemViewType(position: Int): Int {
+        return when (items[position]) {
+            is MenuListItem.CategoryItem -> TYPE_CATEGORY
+            is MenuListItem.FoodItemWrapper -> TYPE_FOOD
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        return if (viewType == TYPE_CATEGORY) {
+            val binding = ItemCategoryHeaderBinding.inflate(
+                LayoutInflater.from(parent.context), parent, false
+            )
+            CategoryViewHolder(binding)
+        } else {
+            val binding = ItemFoodMenuBinding.inflate(
+                LayoutInflater.from(parent.context), parent, false
+            )
+            FoodViewHolder(binding)
+        }
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val item = items[position]) {
+            is MenuListItem.CategoryItem -> (holder as CategoryViewHolder).bind(item.category)
+            is MenuListItem.FoodItemWrapper -> (holder as FoodViewHolder).bind(item.food)
+        }
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    inner class CategoryViewHolder(private val binding: ItemCategoryHeaderBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+
+        fun bind(category: String) {
+            binding.tvCategory.text = category
+        }
+    }
+
+    inner class FoodViewHolder(private val binding: ItemFoodMenuBinding) :
+        RecyclerView.ViewHolder(binding.root), View.OnClickListener {
+
+        private lateinit var foodItem: FoodItem
+
+        init {
+            binding.root.setOnClickListener(this)
+            binding.ivPlus.setOnClickListener {
+                CartManager.addFood(foodItem)
+                updateQuantity()
+                onCartChangeListener?.invoke()
+            }
+            binding.ivMinus.setOnClickListener {
+                CartManager.decreaseFood(foodItem.id)
+                updateQuantity()
+                onCartChangeListener?.invoke()
+            }
+        }
+
+        fun bind(food: FoodItem) {
+            foodItem = food
+            binding.tvFoodName.text = food.name
+            binding.tvFoodDesc.text = food.description
+            binding.tvFoodSales.text = "月售 ${food.sales}"
+            binding.tvFoodPrice.text = food.getDisplayPrice()
+            updateQuantity()
+
+            Glide.with(binding.ivFoodImage)
+                .load(food.imageUrl)
+                .placeholder(R.drawable.ic_food_placeholder)
+                .error(R.drawable.ic_food_placeholder)
+                .into(binding.ivFoodImage)
+        }
+
+        private fun updateQuantity() {
+            val quantity = CartManager.getQuantity(foodItem.id)
+            binding.tvQuantity.text = quantity.toString()
+            binding.ivMinus.visibility = if (quantity > 0) View.VISIBLE else View.INVISIBLE
+            binding.tvQuantity.visibility = if (quantity > 0) View.VISIBLE else View.INVISIBLE
+        }
+
+        override fun onClick(v: View?) {
+            onFoodClickListener?.invoke(foodItem)
+        }
+    }
+
+    sealed class MenuListItem {
+        data class CategoryItem(val category: String) : MenuListItem()
+        data class FoodItemWrapper(val food: FoodItem) : MenuListItem()
+    }
+}

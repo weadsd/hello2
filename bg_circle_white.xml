@@ -1,0 +1,26 @@
+package com.example.foodorder.data.model
+
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+
+/**
+ * 菜品信息实体类
+ */
+@Parcelize
+data class FoodItem(
+    val id: String = "",
+    val storeId: String = "",
+    val name: String = "",
+    val description: String = "",
+    val imageUrl: String = "",
+    val price: Double = 0.0,
+    val originalPrice: Double = 0.0,
+    val category: String = "",
+    val sales: Int = 0,
+    val tags: List<String> = emptyList()
+) : Parcelable {
+
+    fun getDisplayPrice(): String = String.format("¥%.2f", price)
+
+    fun getDisplayOriginalPrice(): String = String.format("¥%.2f", originalPrice)
+}

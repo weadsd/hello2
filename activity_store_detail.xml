@@ -1,0 +1,74 @@
+package com.example.foodorder.ui.adapter
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
+import com.example.foodorder.R
+import com.example.foodorder.data.model.Store
+import com.example.foodorder.databinding.ItemStoreBinding
+
+/**
+ * 餐厅列表适配器
+ */
+class StoreAdapter : ListAdapter<Store, StoreAdapter.ViewHolder>(StoreDiffCallback()) {
+
+    private var onItemClickListener: ((Store) -> Unit)? = null
+
+    fun setOnItemClickListener(listener: (Store) -> Unit) {
+        onItemClickListener = listener
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+        val binding = ItemStoreBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return ViewHolder(binding)
+    }
+
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    inner class ViewHolder(private val binding: ItemStoreBinding) :
+        RecyclerView.ViewHolder(binding.root), View.OnClickListener {
+
+        init {
+            binding.root.setOnClickListener(this)
+        }
+
+        fun bind(store: Store) {
+            binding.tvStoreName.text = store.name
+            binding.tvRating.text = store.getDisplayRating()
+            binding.tvDeliveryTime.text = itemView.context.getString(
+                R.string.label_delivery_time,
+                store.deliveryTime
+            )
+            binding.tvMinPrice.text = store.getDisplayMinPrice()
+            binding.tvDeliveryFee.text = store.getDisplayDeliveryFee()
+            binding.tvTags.text = store.tags.joinToString("  ")
+
+            Glide.with(binding.ivStoreImage)
+                .load(store.imageUrl)
+                .placeholder(R.drawable.ic_food_placeholder)
+                .error(R.drawable.ic_food_placeholder)
+                .into(binding.ivStoreImage)
+        }
+
+        override fun onClick(v: View?) {
+            val position = bindingAdapterPosition
+            if (position != RecyclerView.NO_POSITION) {
+                onItemClickListener?.invoke(getItem(position))
+            }
+        }
+    }
+
+    class StoreDiffCallback : DiffUtil.ItemCallback<Store>() {
+        override fun areItemsTheSame(oldItem: Store, newItem: Store): Boolean =
+            oldItem.id == newItem.id
+
+        override fun areContentsTheSame(oldItem: Store, newItem: Store): Boolean =
+            oldItem == newItem
+    }
+}

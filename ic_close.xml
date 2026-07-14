@@ -1,0 +1,96 @@
+package com.example.foodorder.ui.activity
+
+import android.os.Bundle
+import android.view.View
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.bumptech.glide.Glide
+import com.example.foodorder.R
+import com.example.foodorder.data.api.ApiClient
+import com.example.foodorder.data.manager.CartManager
+import com.example.foodorder.data.model.FoodItem
+import com.example.foodorder.databinding.ActivityFoodDetailBinding
+
+/**
+ * 菜品详情界面，展示菜品大图、价格与加购操作
+ */
+class FoodDetailActivity : AppCompatActivity() {
+
+    companion object {
+        const val EXTRA_FOOD_ID = "food_id"
+    }
+
+    private lateinit var binding: ActivityFoodDetailBinding
+    private var foodItem: FoodItem? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityFoodDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val foodId = intent.getStringExtra(EXTRA_FOOD_ID) ?: return
+        foodItem = ApiClient.getInstance(this).getFoodById(foodId)
+
+        initToolbar()
+        initViews()
+        updateQuantity()
+    }
+
+    private fun initToolbar() {
+        setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        binding.toolbar.setNavigationOnClickListener { finish() }
+    }
+
+    private fun initViews() {
+        foodItem?.let { food ->
+            binding.tvFoodName.text = food.name
+            binding.tvFoodDesc.text = food.description
+            binding.tvFoodSales.text = "月售 ${food.sales}"
+            binding.tvFoodPrice.text = food.getDisplayPrice()
+            if (food.originalPrice > 0) {
+                binding.tvFoodOriginalPrice.text = food.getDisplayOriginalPrice()
+            } else {
+                binding.tvFoodOriginalPrice.visibility = View.GONE
+            }
+
+            Glide.with(binding.ivFoodImage)
+                .load(food.imageUrl)
+                .placeholder(R.drawable.ic_food_placeholder)
+                .error(R.drawable.ic_food_placeholder)
+                .into(binding.ivFoodImage)
+        }
+
+        binding.ivPlus.setOnClickListener {
+            foodItem?.let { food ->
+                CartManager.addFood(food)
+                updateQuantity()
+                Toast.makeText(this, R.string.toast_add_cart_success, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        binding.ivMinus.setOnClickListener {
+            foodItem?.let { food ->
+                CartManager.decreaseFood(food.id)
+                updateQuantity()
+            }
+        }
+
+        binding.btnAddToCart.setOnClickListener {
+            foodItem?.let { food ->
+                CartManager.addFood(food)
+                updateQuantity()
+                Toast.makeText(this, R.string.toast_add_cart_success, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun updateQuantity() {
+        foodItem?.let { food ->
+            val quantity = CartManager.getQuantity(food.id)
+            binding.tvQuantity.text = quantity.toString()
+            binding.ivMinus.visibility = if (quantity > 0) View.VISIBLE else View.INVISIBLE
+            binding.tvQuantity.visibility = if (quantity > 0) View.VISIBLE else View.INVISIBLE
+        }
+    }
+}

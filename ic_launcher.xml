@@ -1,0 +1,176 @@
+package com.example.foodorder.ui.activity
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.foodorder.R
+import com.example.foodorder.data.api.ApiClient
+import com.example.foodorder.data.manager.AddressManager
+import com.example.foodorder.data.manager.CartManager
+import com.example.foodorder.data.manager.OrderManager
+import com.example.foodorder.data.model.AddressItem
+import com.example.foodorder.data.model.Cart
+import com.example.foodorder.databinding.ActivityOrderBinding
+import com.example.foodorder.databinding.DialogAddressEditBinding
+
+/**
+ * 订单结算界面，确认收货地址、订单商品与金额
+ */
+class OrderActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityOrderBinding
+    private lateinit var cartAdapter: com.example.foodorder.ui.adapter.CartAdapter
+    private var selectedAddress: AddressItem? = null
+    private val cart: Cart get() = CartManager.getCart()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityOrderBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        initToolbar()
+        initAddress()
+        initOrderItems()
+        initSubmit()
+        refreshOrderInfo()
+    }
+
+    private fun initToolbar() {
+        setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        binding.toolbar.setNavigationOnClickListener { finish() }
+    }
+
+    private fun initAddress() {
+        selectedAddress = AddressManager.getInstance(this).getDefaultAddress()
+        updateAddressView()
+
+        binding.layoutAddress.setOnClickListener {
+            showAddressSheet()
+        }
+    }
+
+    private fun updateAddressView() {
+        selectedAddress?.let { address ->
+            binding.tvAddressName.text = "${address.name}  ${address.getDisplayPhone()}"
+            binding.tvAddressDetail.text = address.getFullAddress()
+        } ?: run {
+            binding.tvAddressName.text = "请选择收货地址"
+            binding.tvAddressDetail.text = ""
+        }
+    }
+
+    private fun showAddressSheet() {
+        val addresses = AddressManager.getInstance(this).getAllAddresses()
+        val items = addresses.map { "${it.name} ${it.phone}\n${it.getFullAddress()}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("选择收货地址")
+            .setItems(items) { _, which ->
+                selectedAddress = addresses[which]
+                updateAddressView()
+            }
+            .setPositiveButton("新增地址") { _, _ -> showAddressEditDialog() }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showAddressEditDialog(address: AddressItem? = null) {
+        val dialogBinding = DialogAddressEditBinding.inflate(LayoutInflater.from(this))
+        address?.let {
+            dialogBinding.etName.setText(it.name)
+            dialogBinding.etPhone.setText(it.phone)
+            dialogBinding.etAddress.setText(it.address)
+            dialogBinding.etDetail.setText(it.detail)
+            dialogBinding.cbDefault.isChecked = it.isDefault
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogBinding.root)
+            .create()
+
+        dialogBinding.btnCancel.setOnClickListener { dialog.dismiss() }
+        dialogBinding.btnSave.setOnClickListener {
+            val name = dialogBinding.etName.text?.toString()?.trim() ?: ""
+            val phone = dialogBinding.etPhone.text?.toString()?.trim() ?: ""
+            val addr = dialogBinding.etAddress.text?.toString()?.trim() ?: ""
+            val detail = dialogBinding.etDetail.text?.toString()?.trim() ?: ""
+            if (name.isEmpty() || phone.isEmpty() || addr.isEmpty()) {
+                Toast.makeText(this, "请填写完整地址信息", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val newAddress = AddressItem(
+                id = address?.id ?: System.currentTimeMillis().toString(),
+                name = name,
+                phone = phone,
+                address = addr,
+                detail = detail,
+                isDefault = dialogBinding.cbDefault.isChecked
+            )
+            AddressManager.getInstance(this).saveAddress(newAddress)
+            if (newAddress.isDefault || selectedAddress == null) {
+                selectedAddress = newAddress
+                updateAddressView()
+            }
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun initOrderItems() {
+        cartAdapter = com.example.foodorder.ui.adapter.CartAdapter()
+        binding.rvOrderItems.layoutManager = LinearLayoutManager(this)
+        binding.rvOrderItems.adapter = cartAdapter
+        cartAdapter.submitList(cart.items)
+        cartAdapter.setOnCartChangeListener {
+            cartAdapter.submitList(cart.items)
+            refreshOrderInfo()
+        }
+    }
+
+    private fun refreshOrderInfo() {
+        val store = ApiClient.getInstance(this).getStoreById(cart.storeId)
+        binding.tvStoreName.text = store?.name ?: "未知餐厅"
+        val goodsTotal = cart.getTotalPrice()
+        val deliveryFee = store?.deliveryFee ?: 0.0
+        val payAmount = goodsTotal + deliveryFee
+
+        binding.tvGoodsTotal.text = String.format("¥%.2f", goodsTotal)
+        binding.tvDeliveryFee.text = String.format("¥%.2f", deliveryFee)
+        binding.tvPayAmount.text = String.format("¥%.2f", payAmount)
+        binding.tvBottomTotal.text = String.format("合计 ¥%.2f", payAmount)
+    }
+
+    private fun initSubmit() {
+        binding.btnSubmitOrder.setOnClickListener {
+            if (selectedAddress == null) {
+                Toast.makeText(this, R.string.toast_please_select_address, Toast.LENGTH_SHORT).show()
+                showAddressSheet()
+                return@setOnClickListener
+            }
+            val store = ApiClient.getInstance(this).getStoreById(cart.storeId)
+            val goodsTotal = cart.getTotalPrice()
+            val deliveryFee = store?.deliveryFee ?: 0.0
+            if (goodsTotal <= 0) {
+                Toast.makeText(this, R.string.toast_pay_amount_error, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val order = OrderManager.getInstance(this).createOrder(
+                storeId = cart.storeId,
+                storeName = store?.name ?: "",
+                items = cart.items.toList(),
+                totalPrice = goodsTotal,
+                deliveryFee = deliveryFee
+            )
+            CartManager.clear()
+            startActivity(
+                Intent(this, PaymentActivity::class.java)
+                    .putExtra(PaymentActivity.EXTRA_ORDER_ID, order.id)
+            )
+            finish()
+        }
+    }
+}

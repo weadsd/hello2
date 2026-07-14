@@ -1,0 +1,130 @@
+package com.example.foodorder.ui.activity
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.inputmethod.EditorInfo
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.foodorder.R
+import com.example.foodorder.data.api.ApiClient
+import com.example.foodorder.data.manager.AddressManager
+import com.example.foodorder.data.manager.CartManager
+import com.example.foodorder.data.model.AddressItem
+import com.example.foodorder.data.model.Store
+import com.example.foodorder.databinding.ActivityMainBinding
+import com.example.foodorder.databinding.LayoutEmptyBinding
+import com.example.foodorder.ui.adapter.StoreAdapter
+
+/**
+ * 首页主界面，展示餐厅列表与搜索
+ */
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var emptyBinding: LayoutEmptyBinding
+    private val storeAdapter = StoreAdapter()
+    private var allStores: List<Store> = emptyList()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        emptyBinding = binding.layoutEmpty
+        setContentView(binding.root)
+
+        initDefaultAddress()
+        initRecyclerView()
+        initSearch()
+        initBottomNavigation()
+        loadData()
+    }
+
+    private fun initDefaultAddress() {
+        val manager = AddressManager.getInstance(this)
+        if (manager.getAllAddresses().isEmpty()) {
+            manager.saveAddress(
+                AddressItem(
+                    id = System.currentTimeMillis().toString(),
+                    name = "张三",
+                    phone = "13800138000",
+                    address = "北京市海淀区中关村",
+                    detail = "1号楼101室",
+                    isDefault = true
+                )
+            )
+        }
+    }
+
+    private fun initRecyclerView() {
+        binding.rvStores.layoutManager = LinearLayoutManager(this)
+        binding.rvStores.adapter = storeAdapter
+        storeAdapter.setOnItemClickListener { store ->
+            startActivity(
+                Intent(this, StoreDetailActivity::class.java)
+                    .putExtra(StoreDetailActivity.EXTRA_STORE_ID, store.id)
+            )
+        }
+    }
+
+    private fun initSearch() {
+        binding.etSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                val keyword = binding.etSearch.text?.toString() ?: ""
+                search(keyword)
+                true
+            } else false
+        }
+    }
+
+    private fun initBottomNavigation() {
+        binding.bottomNavigation.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_home -> {
+                    loadData()
+                    true
+                }
+                R.id.nav_cart -> {
+                    if (CartManager.getCart().isEmpty()) {
+                        Toast.makeText(this, "购物车是空的", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val storeId = CartManager.getCart().storeId
+                        startActivity(
+                            Intent(this, StoreDetailActivity::class.java)
+                                .putExtra(StoreDetailActivity.EXTRA_STORE_ID, storeId)
+                                .putExtra(StoreDetailActivity.EXTRA_SHOW_CART, true)
+                        )
+                    }
+                    true
+                }
+                R.id.nav_order -> {
+                    startActivity(Intent(this, OrderListActivity::class.java))
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun loadData() {
+        allStores = ApiClient.getInstance(this).getStores()
+        storeAdapter.submitList(allStores)
+        updateEmptyView(allStores.isEmpty())
+    }
+
+    private fun search(keyword: String) {
+        val (stores, _) = ApiClient.getInstance(this).search(keyword)
+        storeAdapter.submitList(stores)
+        updateEmptyView(stores.isEmpty())
+    }
+
+    private fun updateEmptyView(isEmpty: Boolean) {
+        if (isEmpty) {
+            binding.rvStores.visibility = android.view.View.GONE
+            binding.layoutEmpty.root.visibility = android.view.View.VISIBLE
+            emptyBinding.tvEmptyTip.text = getString(R.string.label_empty_store)
+        } else {
+            binding.rvStores.visibility = android.view.View.VISIBLE
+            binding.layoutEmpty.root.visibility = android.view.View.GONE
+        }
+    }
+}

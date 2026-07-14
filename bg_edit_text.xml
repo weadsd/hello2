@@ -1,0 +1,42 @@
+package com.example.foodorder.data.model
+
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+
+/**
+ * 订单信息实体类
+ */
+@Parcelize
+data class Order(
+    val id: String = "",
+    val storeId: String = "",
+    val storeName: String = "",
+    val items: List<CartItem> = emptyList(),
+    val address: AddressItem = AddressItem(),
+    val totalPrice: Double = 0.0,
+    val deliveryFee: Double = 0.0,
+    val createTime: String = "",
+    val status: Int = STATUS_PENDING
+) : Parcelable {
+
+    companion object {
+        const val STATUS_PENDING = 0
+        const val STATUS_PAID = 1
+        const val STATUS_DELIVERING = 2
+        const val STATUS_COMPLETED = 3
+        const val STATUS_CANCELLED = 4
+    }
+
+    fun getDisplayTotal(): String = String.format("¥%.2f", totalPrice)
+
+    fun getDisplayAmount(): String = String.format("¥%.2f", totalPrice + deliveryFee)
+
+    fun getStatusText(): String = when (status) {
+        STATUS_PENDING -> "待支付"
+        STATUS_PAID -> "已支付"
+        STATUS_DELIVERING -> "配送中"
+        STATUS_COMPLETED -> "已完成"
+        STATUS_CANCELLED -> "已取消"
+        else -> "未知"
+    }
+}

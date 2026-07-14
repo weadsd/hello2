@@ -1,0 +1,84 @@
+package com.example.foodorder.data.model
+
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+
+/**
+ * 购物车整体实体类，负责维护当前餐厅购物车条目与金额计算
+ */
+@Parcelize
+data class Cart(
+    var storeId: String = "",
+    val items: MutableList<CartItem> = mutableListOf()
+) : Parcelable {
+
+    fun getTotalCount(): Int = items.sumOf { it.quantity }
+
+    fun getTotalPrice(): Double = items.sumOf { it.getSubtotal() }
+
+    fun getDisplayTotalPrice(): String = String.format("¥%.2f", getTotalPrice())
+
+    fun getDisplayTotalCount(): String {
+        val count = getTotalCount()
+        return if (count > 99) "99+" else count.toString()
+    }
+
+    /**
+     * 添加菜品到购物车，同一菜品累加数量
+     */
+    fun addFood(foodItem: FoodItem) {
+        if (storeId.isNotEmpty() && storeId != foodItem.storeId) {
+            clear()
+        }
+        storeId = foodItem.storeId
+        val existing = items.find { it.foodItem.id == foodItem.id }
+        if (existing != null) {
+            existing.quantity += 1
+        } else {
+            items.add(CartItem(foodItem, 1))
+        }
+    }
+
+    /**
+     * 减少菜品数量，数量归零时移除
+     */
+    fun decreaseFood(foodItemId: String) {
+        val existing = items.find { it.foodItem.id == foodItemId }
+        existing ?: return
+        if (existing.quantity > 1) {
+            existing.quantity -= 1
+        } else {
+            items.remove(existing)
+        }
+        if (items.isEmpty()) {
+            storeId = ""
+        }
+    }
+
+    /**
+     * 移除指定菜品
+     */
+    fun removeFood(foodItemId: String) {
+        items.removeAll { it.foodItem.id == foodItemId }
+        if (items.isEmpty()) {
+            storeId = ""
+        }
+    }
+
+    /**
+     * 清空购物车
+     */
+    fun clear() {
+        items.clear()
+        storeId = ""
+    }
+
+    /**
+     * 获取某菜品在购物车中的数量
+     */
+    fun getQuantity(foodItemId: String): Int {
+        return items.find { it.foodItem.id == foodItemId }?.quantity ?: 0
+    }
+
+    fun isEmpty(): Boolean = items.isEmpty()
+}

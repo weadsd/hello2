@@ -1,0 +1,108 @@
+package com.example.foodorder.data.manager
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.foodorder.data.model.CartItem
+import com.example.foodorder.data.model.Order
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 订单管理单例类，负责订单的生成、查询与状态维护
+ */
+class OrderManager private constructor(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+    private val gson = Gson()
+    private val orders = mutableListOf<Order>()
+
+    companion object {
+        private const val PREF_NAME = "food_order_orders"
+        private const val KEY_ORDERS = "orders"
+
+        @Volatile
+        private var instance: OrderManager? = null
+
+        fun getInstance(context: Context): OrderManager {
+            return instance ?: synchronized(this) {
+                instance ?: OrderManager(context).also { instance = it }
+            }
+        }
+    }
+
+    init {
+        loadOrders()
+    }
+
+    /**
+     * 生成新订单
+     */
+    fun createOrder(
+        storeId: String,
+        storeName: String,
+        items: List<CartItem>,
+        totalPrice: Double,
+        deliveryFee: Double
+    ): Order {
+        val order = Order(
+            id = System.currentTimeMillis().toString(),
+            storeId = storeId,
+            storeName = storeName,
+            items = items.toList(),
+            totalPrice = totalPrice,
+            deliveryFee = deliveryFee,
+            createTime = formatTime(System.currentTimeMillis()),
+            status = Order.STATUS_PENDING
+        )
+        orders.add(0, order)
+        persistOrders()
+        return order
+    }
+
+    /**
+     * 支付订单
+     */
+    fun payOrder(orderId: String): Boolean {
+        val index = orders.indexOfFirst { it.id == orderId }
+        if (index < 0) return false
+        orders[index] = orders[index].copy(status = Order.STATUS_PAID)
+        persistOrders()
+        return true
+    }
+
+    /**
+     * 获取全部订单，按时间倒序
+     */
+    fun getAllOrders(): List<Order> = orders.toList()
+
+    /**
+     * 根据 ID 获取订单
+     */
+    fun getOrderById(orderId: String): Order? = orders.find { it.id == orderId }
+
+    private fun loadOrders() {
+        val json = prefs.getString(KEY_ORDERS, null)
+        orders.clear()
+        if (!json.isNullOrEmpty()) {
+            val type = object : TypeToken<List<Order>>() {}.type
+            try {
+                orders.addAll(gson.fromJson<List<Order>>(json, type) ?: emptyList())
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private fun persistOrders() {
+        val type = object : TypeToken<List<Order>>() {}.type
+        prefs.edit().putString(KEY_ORDERS, gson.toJson(orders, type)).apply()
+    }
+
+    private fun formatTime(timeMillis: Long): String {
+        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timeMillis))
+    }
+}
